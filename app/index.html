@@ -1,1 +1,1674 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, initial-scale=1">
+<title>File Browser</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #0a0d13;
+    background-image:
+      radial-gradient(1100px 620px at 85% -10%, rgba(79,124,255,.20), rgba(79,124,255,0) 60%),
+      radial-gradient(900px 560px at -10% 110%, rgba(0,196,255,.12), rgba(0,196,255,0) 60%);
+    color: #e9edf6;
+    font-family: "SamsungOne", "Segoe UI", Roboto, -apple-system, sans-serif;
+    overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+  #app { display: flex; height: 100vh; padding: 34px 40px; gap: 30px; }
 
+  /* ---------- Sidebar ---------- */
+  #sidebar {
+    width: 330px; flex: 0 0 330px; display: flex; flex-direction: column;
+    background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.07);
+    border-radius: 26px; padding: 28px 20px 20px;
+  }
+  .brand { display: flex; align-items: center; gap: 16px; padding: 2px 10px 24px; }
+  .brand-tile {
+    width: 58px; height: 58px; border-radius: 16px; flex: 0 0 58px;
+    background: linear-gradient(135deg, #4f7cff, #00c4ff);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 10px 26px rgba(79,124,255,.45);
+  }
+  .brand-tile svg { width: 32px; height: 32px; color: #fff; }
+  .brand h1 { font-size: 27px; font-weight: 700; letter-spacing: .2px; }
+  .brand p { font-size: 13px; letter-spacing: 3px; color: #8b94a9; margin-top: 3px; }
+  .side-label { font-size: 13px; letter-spacing: 3px; color: #77809a; padding: 16px 12px 10px; }
+  #places, #networkPlaces { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+  #places { max-height: 46vh; }
+  .place {
+    display: flex; align-items: center; gap: 14px; padding: 13px 14px;
+    border-radius: 15px; border: 2px solid transparent; cursor: pointer;
+  }
+  .place svg { width: 26px; height: 26px; flex: 0 0 26px; color: #9fb2d8; }
+  .place .place-name { font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .place .place-sub { font-size: 14px; color: #828da6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .place .place-text { min-width: 0; flex: 1; }
+  .place.active { background: rgba(79,124,255,.16); }
+  .place.active svg { color: #6f9bff; }
+  .place.focused { border-color: #5b8cff; background: rgba(79,124,255,.22); }
+  .side-foot { margin-top: auto; padding: 18px 12px 2px; border-top: 1px solid rgba(255,255,255,.07); }
+  .status { display: flex; align-items: center; gap: 10px; font-size: 15px; color: #9aa5bd; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; background: #f5b84c; flex: 0 0 11px; }
+  .dot.ok { background: #35d07f; box-shadow: 0 0 12px rgba(53,208,127,.8); }
+  .dot.bad { background: #ff5c6c; }
+  #clock { font-size: 15px; color: #77809a; margin-top: 8px; }
+
+  /* ---------- Main ---------- */
+  #main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #topbar { display: flex; align-items: center; gap: 20px; }
+  #titleWrap { flex: 1; min-width: 0; }
+  #title { font-size: 40px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #subtitle { font-size: 17px; color: #8b94a9; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #toolbar { display: flex; gap: 10px; }
+  .tool {
+    display: flex; align-items: center; gap: 9px; padding: 13px 18px;
+    background: rgba(255,255,255,.05); border: 2px solid rgba(255,255,255,.08);
+    border-radius: 999px; font-size: 17px; font-weight: 600; color: #dbe2f2; cursor: pointer;
+    white-space: nowrap;
+  }
+  .tool svg { width: 20px; height: 20px; }
+  .tool.on { background: rgba(79,124,255,.25); color: #fff; }
+  .tool.focused { border-color: #5b8cff; background: rgba(79,124,255,.32); transform: scale(1.05); }
+  #banner {
+    display: none; margin-top: 18px; padding: 14px 20px; border-radius: 16px;
+    background: rgba(245,184,76,.13); border: 1px solid rgba(245,184,76,.4);
+    font-size: 17px; color: #f3d9a4;
+  }
+  #banner.show { display: block; }
+  #content { flex: 1; min-height: 0; display: flex; gap: 26px; margin-top: 22px; }
+  #gridWrap { flex: 1; min-width: 0; position: relative; }
+  #grid {
+    height: 100%; overflow-y: auto; padding: 6px 6px 30px;
+    /* Flex wrap rather than CSS grid: older Tizen WebKit has no grid. */
+    display: flex; flex-wrap: wrap; align-content: flex-start;
+  }
+  #grid.list { display: block; }
+  .card {
+    background: rgba(255,255,255,.04); border: 2px solid rgba(255,255,255,.06);
+    border-radius: 20px; padding: 22px 18px 16px; height: 198px; cursor: pointer;
+    flex: 1 1 198px; max-width: 252px; margin: 0 18px 18px 0;
+    display: flex; flex-direction: column; transition: transform .12s ease, background .12s ease;
+  }
+  .card.focused {
+    border-color: #5b8cff; background: rgba(79,124,255,.20);
+    transform: scale(1.045); box-shadow: 0 16px 38px rgba(0,0,0,.45);
+  }
+  .card .thumb {
+    height: 86px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+    overflow: hidden; margin-bottom: 14px; background: rgba(255,255,255,.045);
+  }
+  .card .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .card .thumb svg { width: 52px; height: 52px; }
+  .card .name {
+    font-size: 19px; font-weight: 600; line-height: 1.25; word-break: break-word;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .card .meta { font-size: 14px; color: #828da6; margin-top: auto; padding-top: 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #grid.list .card {
+    height: 72px; flex-direction: row; align-items: center; gap: 18px;
+    padding: 10px 20px; margin: 0 0 10px; border-radius: 16px;
+  }
+  #grid.list .card .thumb { width: 52px; height: 52px; flex: 0 0 52px; margin: 0; border-radius: 12px; }
+  #grid.list .card .thumb svg { width: 30px; height: 30px; }
+  #grid.list .card .name { flex: 1; -webkit-line-clamp: 1; font-size: 20px; }
+  #grid.list .card .meta { margin: 0; padding: 0; font-size: 16px; }
+  .t-folder { color: #f5b84c; } .t-video { color: #ff7a90; } .t-audio { color: #b78cff; }
+  .t-image { color: #35d0ba; } .t-archive { color: #ffb86b; } .t-code { color: #6f9bff; }
+  .t-text { color: #a8b6d4; } .t-pdf { color: #ff5c6c; } .t-file { color: #8b94a9; }
+  .t-network { color: #00c4ff; } .t-app { color: #7ee08a; }
+  #empty {
+    display: none; height: 100%; flex-direction: column; align-items: center; justify-content: center;
+    color: #77809a; text-align: center; gap: 14px; padding: 40px;
+  }
+  #empty.show { display: flex; }
+  #empty svg { width: 84px; height: 84px; color: #3d465e; }
+  #empty h2 { font-size: 28px; color: #c6cede; }
+  #empty p { font-size: 18px; max-width: 640px; line-height: 1.5; }
+  #loading {
+    display: none; position: absolute; inset: 0; align-items: center; justify-content: center;
+    flex-direction: column; gap: 20px; color: #9aa5bd; font-size: 20px; z-index: 5;
+  }
+  #loading.show { display: flex; }
+  .spinner {
+    width: 58px; height: 58px; border-radius: 50%;
+    border: 5px solid rgba(255,255,255,.12); border-top-color: #5b8cff;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- Details ---------- */
+  #details {
+    width: 348px; flex: 0 0 348px; background: rgba(255,255,255,.035);
+    border: 1px solid rgba(255,255,255,.07); border-radius: 26px; padding: 24px;
+    overflow-y: auto;
+  }
+  #details.hidden { display: none; }
+  #detailPreview {
+    height: 220px; border-radius: 18px; background: rgba(255,255,255,.045);
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  #detailPreview img { width: 100%; height: 100%; object-fit: cover; }
+  #detailPreview svg { width: 92px; height: 92px; }
+  #detailName { font-size: 24px; font-weight: 700; margin-top: 20px; word-break: break-word; line-height: 1.3; }
+  #detailKind { font-size: 16px; color: #8b94a9; margin-top: 5px; }
+  .detail-rows { margin-top: 20px; display: flex; flex-direction: column; gap: 13px; }
+  .detail-row { display: flex; justify-content: space-between; gap: 18px; font-size: 16px; }
+  .detail-row span:first-child { color: #77809a; flex: 0 0 auto; }
+  .detail-row span:last-child { text-align: right; word-break: break-all; }
+  #detailPath { margin-top: 20px; font-size: 14px; color: #77809a; word-break: break-all; line-height: 1.5;
+    background: rgba(0,0,0,.25); padding: 13px 15px; border-radius: 13px; }
+  .usage { margin-top: 20px; }
+  .usage-bar { height: 10px; border-radius: 99px; background: rgba(255,255,255,.09); overflow: hidden; }
+  .usage-fill { height: 100%; background: linear-gradient(90deg, #4f7cff, #00c4ff); border-radius: 99px; }
+  .usage p { font-size: 14px; color: #828da6; margin-top: 8px; }
+
+  /* ---------- Footer hints ---------- */
+  #hints { display: flex; gap: 30px; padding-top: 18px; font-size: 16px; color: #8b94a9; flex-wrap: wrap; }
+  .hint { display: flex; align-items: center; gap: 9px; }
+  .key {
+    min-width: 34px; height: 30px; padding: 0 9px; border-radius: 8px; text-align: center;
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+    color: #dbe2f2; font-size: 14px; font-weight: 700; line-height: 28px;
+  }
+  .cdot { width: 15px; height: 15px; border-radius: 50%; }
+  .red { background: #ff5c6c; } .green { background: #35d07f; }
+  .yellow { background: #f5c542; } .blue { background: #4f7cff; }
+
+  /* ---------- Modal ---------- */
+  #modalRoot { display: none; position: fixed; inset: 0; z-index: 50;
+    background: rgba(4,6,10,.72); align-items: center; justify-content: center; }
+  #modalRoot.show { display: flex; }
+  .modal {
+    width: 680px; max-width: 92vw; max-height: 88vh; overflow-y: auto;
+    background: #141926; border: 1px solid rgba(255,255,255,.12); border-radius: 26px;
+    padding: 36px; box-shadow: 0 34px 90px rgba(0,0,0,.6);
+  }
+  .modal h2 { font-size: 30px; margin-bottom: 12px; word-break: break-word; }
+  .modal .modal-body { font-size: 18px; color: #aeb8cf; line-height: 1.55; }
+  .modal label { display: block; font-size: 15px; letter-spacing: 1.5px; color: #828da6; margin: 22px 0 9px; }
+  .modal input {
+    width: 100%; padding: 17px 19px; font-size: 21px; color: #fff;
+    background: rgba(255,255,255,.06); border: 2px solid rgba(255,255,255,.14); border-radius: 15px;
+    outline: none; font-family: inherit;
+  }
+  .modal input.focused { border-color: #5b8cff; background: rgba(79,124,255,.14); }
+  .modal-buttons { display: flex; gap: 14px; margin-top: 32px; }
+  .btn {
+    flex: 1; text-align: center; padding: 17px 20px; border-radius: 15px; font-size: 19px;
+    font-weight: 700; background: rgba(255,255,255,.07); border: 2px solid transparent; cursor: pointer;
+  }
+  .btn.primary { background: linear-gradient(135deg, #4f7cff, #00a8ff); }
+  .btn.danger { background: rgba(255,92,108,.18); color: #ff9aa5; }
+  .btn.focused { border-color: #fff; transform: scale(1.03); }
+  .menu-item {
+    display: flex; align-items: center; gap: 16px; padding: 17px 18px; border-radius: 15px;
+    font-size: 20px; font-weight: 600; border: 2px solid transparent; cursor: pointer; margin-top: 6px;
+  }
+  .menu-item svg { width: 25px; height: 25px; color: #9fb2d8; }
+  .menu-item.danger { color: #ff9aa5; } .menu-item.danger svg { color: #ff9aa5; }
+  .menu-item.focused { border-color: #5b8cff; background: rgba(79,124,255,.20); }
+
+  /* ---------- Player / viewer ---------- */
+  #player { display: none; position: fixed; inset: 0; z-index: 60; background: #000; }
+  #player.show { display: block; }
+  #playerMedia { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #playerMedia video, #playerMedia img { max-width: 100%; max-height: 100%; width: 100%; height: 100%; object-fit: contain; }
+  #playerMedia pre {
+    width: 100%; height: 100%; overflow: hidden; padding: 120px 90px 90px;
+    font-size: 21px; line-height: 1.55; color: #dbe2f2; white-space: pre-wrap; word-break: break-word;
+    font-family: "Consolas", "Menlo", monospace; background: #0a0d13;
+  }
+  .audio-art { text-align: center; color: #b78cff; }
+  .audio-art svg { width: 180px; height: 180px; }
+  #playerTop, #playerBottom {
+    position: absolute; left: 0; right: 0; z-index: 2; padding: 30px 48px;
+    background: linear-gradient(rgba(0,0,0,.75), rgba(0,0,0,0));
+  }
+  #playerBottom { bottom: 0; background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.8)); }
+  #playerTitle { font-size: 27px; font-weight: 700; word-break: break-all; }
+  #playerSub { font-size: 16px; color: #aeb8cf; margin-top: 5px; }
+  #progressWrap { height: 8px; border-radius: 99px; background: rgba(255,255,255,.22); overflow: hidden; }
+  #progressFill { height: 100%; width: 0; background: #5b8cff; }
+  #playerTimes { display: flex; justify-content: space-between; font-size: 16px; color: #c6cede; margin-top: 11px; }
+
+  #toast {
+    display: none; position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%);
+    z-index: 80; max-width: 80vw; padding: 17px 28px; border-radius: 999px;
+    background: rgba(20,25,38,.96); border: 1px solid rgba(255,255,255,.16);
+    font-size: 18px; font-weight: 600; box-shadow: 0 20px 50px rgba(0,0,0,.5);
+    text-align: center; word-break: break-word;
+  }
+  #toast.show { display: block; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); border-radius: 99px; }
+  @media (max-width: 1400px) { #details { display: none; } #sidebar { width: 280px; flex-basis: 280px; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="brand">
+      <div class="brand-tile" id="brandIcon"></div>
+      <div><h1>File Browser</h1><p>TIZENBREW</p></div>
+    </div>
+    <div class="side-label">PLACES</div>
+    <div id="places"></div>
+    <div class="side-label">NETWORK</div>
+    <div id="networkPlaces"></div>
+    <div class="side-foot">
+      <div class="status"><div class="dot" id="statusDot"></div><span id="statusText">Connecting to TV service…</span></div>
+      <div id="clock"></div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <div id="topbar">
+      <div id="titleWrap">
+        <div id="title">Files</div>
+        <div id="subtitle">Loading…</div>
+      </div>
+      <div id="toolbar"></div>
+    </div>
+    <div id="banner"></div>
+    <div id="content">
+      <div id="gridWrap">
+        <div id="grid"></div>
+        <div id="empty"></div>
+        <div id="loading"><div class="spinner"></div><div id="loadingText">Loading…</div></div>
+      </div>
+      <aside id="details"></aside>
+    </div>
+    <div id="hints"></div>
+  </main>
+</div>
+
+<div id="modalRoot"></div>
+<div id="player">
+  <div id="playerMedia"></div>
+  <div id="playerTop"><div id="playerTitle"></div><div id="playerSub"></div></div>
+  <div id="playerBottom">
+    <div id="progressWrap"><div id="progressFill"></div></div>
+    <div id="playerTimes"><span id="timeNow">0:00</span><span id="timeHint">◀ ▶ seek &nbsp;·&nbsp; OK pause &nbsp;·&nbsp; Back close</span><span id="timeEnd">0:00</span></div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ============================== Icons ============================== */
+function svg(paths) {
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+    'stroke-linecap="round" stroke-linejoin="round">' + paths + '</svg>';
+}
+var ICONS = {
+  folder: svg('<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+  file: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),
+  video: svg('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/>'),
+  audio: svg('<path d="M9 18V6l10-2v11"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15" r="2.5"/>'),
+  image: svg('<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/>'),
+  archive: svg('<rect x="4" y="4" width="16" height="5" rx="1.5"/><path d="M6 9v10a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V9"/><path d="M10 13h4"/>'),
+  code: svg('<path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/>'),
+  text: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>'),
+  pdf: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 17v-4h1.6a1.5 1.5 0 0 1 0 3H9"/>'),
+  app: svg('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>'),
+  root: svg('<path d="M4 17l6-5-6-5M12 19h8"/>'),
+  home: svg('<path d="M4 11l8-7 8 7"/><path d="M6 9.5V20h12V9.5"/>'),
+  drive: svg('<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>'),
+  usb: svg('<rect x="9" y="3" width="6" height="7" rx="1"/><path d="M12 10v8"/><path d="M12 18a2.5 2.5 0 1 0 0 .01M12 14h5v-3"/>'),
+  network: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.7 2.6 4 5.7 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.7-4-9s1.3-6.4 4-9z"/>'),
+  server: svg('<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/>'),
+  search: svg('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/>'),
+  sort: svg('<path d="M7 5v14M7 19l-3-3M7 19l3-3M17 19V5M17 5l-3 3M17 5l3 3"/>'),
+  eye: svg('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>'),
+  grid: svg('<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'),
+  list: svg('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'),
+  refresh: svg('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  up: svg('<path d="M12 19V6M6 11l6-6 6 6"/>'),
+  paste: svg('<rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5a3 3 0 0 1 6 0"/>'),
+  copy: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'),
+  cut: svg('<circle cx="7" cy="7" r="2.5"/><circle cx="7" cy="17" r="2.5"/><path d="M9 8.5L20 19M9 15.5L20 5"/>'),
+  rename: svg('<path d="M5 20h4L20 9a2.1 2.1 0 0 0-3-3L6 17z"/><path d="M14.5 6.5l3 3"/>'),
+  trash: svg('<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/>'),
+  play: svg('<path d="M8 5.5v13l11-6.5z"/>'),
+  info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'),
+  link: svg('<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1.5 1.5"/><path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1.5-1.5"/>')
+};
+document.getElementById('brandIcon').innerHTML = ICONS.folder;
+
+/* ============================== State ============================== */
+var SERVICE = 'http://127.0.0.1:8097';
+var backend = 'connecting'; // service | tizen | demo
+var places = [];
+var sidebarItems = [];
+var entries = [];
+var viewEntries = [];
+var current = { kind: 'local', path: '/', title: 'Root' };
+var historyStack = [];
+var zone = 'grid'; // sidebar | toolbar | grid | modal | player
+var sidebarIndex = 0, toolbarIndex = 0, gridIndex = 0, modalIndex = 0;
+var clipboard = null;
+var activePlacePath = null;
+var playerState = null;
+var modalState = null;
+var toastTimer = null;
+
+var prefs = { view: 'grid', sort: 'name', hidden: false, details: true };
+try {
+  var savedPrefs = JSON.parse(localStorage.getItem('filebrowser-prefs') || '{}');
+  for (var k in savedPrefs) prefs[k] = savedPrefs[k];
+} catch (e) { /* first run */ }
+function savePrefs() {
+  try { localStorage.setItem('filebrowser-prefs', JSON.stringify(prefs)); } catch (e) {}
+}
+
+var VIDEO_EXT = ['mp4','m4v','mkv','webm','mov','avi','ts','mpg','mpeg','wmv','flv','3gp'];
+var AUDIO_EXT = ['mp3','m4a','aac','flac','ogg','wav','wma','opus'];
+var IMAGE_EXT = ['jpg','jpeg','png','gif','webp','bmp','svg'];
+var ARCHIVE_EXT = ['zip','rar','7z','tar','gz','xz','bz2','iso','img','wgt','tpk','apk'];
+var CODE_EXT = ['js','json','html','css','xml','py','sh','c','cpp','h','java','ts','yml','yaml','ini','conf','cfg'];
+var TEXT_EXT = ['txt','log','md','srt','vtt','nfo','csv','text'];
+
+function fileKind(entry) {
+  if (entry.isDir) return 'folder';
+  var ext = (entry.ext || '').toLowerCase();
+  if (VIDEO_EXT.indexOf(ext) !== -1) return 'video';
+  if (AUDIO_EXT.indexOf(ext) !== -1) return 'audio';
+  if (IMAGE_EXT.indexOf(ext) !== -1) return 'image';
+  if (ARCHIVE_EXT.indexOf(ext) !== -1) return 'archive';
+  if (CODE_EXT.indexOf(ext) !== -1) return 'code';
+  if (TEXT_EXT.indexOf(ext) !== -1) return 'text';
+  if (ext === 'pdf') return 'pdf';
+  return 'file';
+}
+function kindLabel(entry) {
+  var kind = fileKind(entry);
+  var labels = { folder: 'Folder', video: 'Video', audio: 'Audio', image: 'Image',
+    archive: 'Archive / package', code: 'Code / config', text: 'Text', pdf: 'PDF', file: 'File' };
+  var label = labels[kind] || 'File';
+  if (entry.ext && kind !== 'folder') label += '  ·  .' + entry.ext.toUpperCase();
+  if (entry.isSymlink) label += '  ·  symlink';
+  return label;
+}
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function formatSize(bytes) {
+  if (!bytes) return '0 B';
+  var units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  var i = 0, n = bytes;
+  while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  return (i === 0 ? n : n.toFixed(n >= 100 ? 0 : 1)) + ' ' + units[i];
+}
+function formatDate(ms) {
+  if (!ms) return '—';
+  var d = new Date(ms);
+  return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+function formatTime(sec) {
+  if (!isFinite(sec) || sec < 0) sec = 0;
+  sec = Math.floor(sec);
+  var h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return (h ? h + ':' : '') + (h && m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+}
+function toast(message) {
+  var el = document.getElementById('toast');
+  el.textContent = message;
+  el.className = 'show';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { el.className = ''; }, 3400);
+}
+function setLoading(on, text) {
+  document.getElementById('loading').className = on ? 'show' : '';
+  if (text) document.getElementById('loadingText').textContent = text;
+}
+function setBanner(text) {
+  var el = document.getElementById('banner');
+  el.textContent = text || '';
+  el.className = text ? 'show' : '';
+}
+
+/* ============================== Service API ============================== */
+function api(method, pathName, body) {
+  return new Promise(function (resolve, reject) {
+    var xhr = new XMLHttpRequest();
+    xhr.open(method, SERVICE + pathName, true);
+    xhr.timeout = 20000;
+    if (body) xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.onload = function () {
+      var data = null;
+      try { data = JSON.parse(xhr.responseText); } catch (e) { /* not json */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data || {});
+      else reject(new Error((data && data.error) || ('Service error ' + xhr.status)));
+    };
+    xhr.onerror = function () { reject(new Error('Cannot reach the File Browser service')); };
+    xhr.ontimeout = function () { reject(new Error('The File Browser service timed out')); };
+    xhr.send(body ? JSON.stringify(body) : null);
+  });
+}
+function localFileUrl(entry) {
+  if (entry.uri) return entry.uri;
+  return SERVICE + '/file?path=' + encodeURIComponent(entry.path);
+}
+
+/* ============================== Rendering ============================== */
+function placeIcon(kind) {
+  if (kind === 'root') return ICONS.root;
+  if (kind === 'home') return ICONS.home;
+  if (kind === 'external') return ICONS.usb;
+  if (kind === 'network') return ICONS.network;
+  return ICONS.drive;
+}
+function savedServers() {
+  try { return JSON.parse(localStorage.getItem('filebrowser-servers') || '[]'); }
+  catch (e) { return []; }
+}
+function saveServers(list) {
+  try { localStorage.setItem('filebrowser-servers', JSON.stringify(list)); } catch (e) {}
+}
+
+function renderSidebar() {
+  sidebarItems = [];
+  var placesHtml = '';
+  places.forEach(function (place) {
+    var idx = sidebarItems.length;
+    sidebarItems.push({ type: 'place', place: place });
+    var sub = place.detail || place.path;
+    if (place.total) sub = formatSize(place.free) + ' free of ' + formatSize(place.total);
+    placesHtml += '<div class="place' + (activePlacePath === place.path && current.kind === 'local' ? ' active' : '') +
+      '" data-sidebar="' + idx + '">' + placeIcon(place.kind) +
+      '<div class="place-text"><div class="place-name">' + esc(place.label) + '</div>' +
+      '<div class="place-sub">' + esc(sub) + '</div></div></div>';
+  });
+  document.getElementById('places').innerHTML = placesHtml ||
+    '<div class="place"><div class="place-text"><div class="place-sub">No places found</div></div></div>';
+
+  var netHtml = '';
+  var netIdx = sidebarItems.length;
+  sidebarItems.push({ type: 'network-home' });
+  netHtml += '<div class="place' + (current.kind !== 'local' ? ' active' : '') + '" data-sidebar="' + netIdx + '">' +
+    ICONS.network + '<div class="place-text"><div class="place-name">Network</div>' +
+    '<div class="place-sub">DLNA &amp; WebDAV</div></div></div>';
+  savedServers().forEach(function (server) {
+    var idx = sidebarItems.length;
+    sidebarItems.push({ type: 'saved-server', server: server });
+    netHtml += '<div class="place" data-sidebar="' + idx + '">' + ICONS.server +
+      '<div class="place-text"><div class="place-name">' + esc(server.name) + '</div>' +
+      '<div class="place-sub">' + esc(server.url) + '</div></div></div>';
+  });
+  var addIdx = sidebarItems.length;
+  sidebarItems.push({ type: 'add-server' });
+  netHtml += '<div class="place" data-sidebar="' + addIdx + '">' + ICONS.plus +
+    '<div class="place-text"><div class="place-name">Add server…</div>' +
+    '<div class="place-sub">WebDAV / NAS</div></div></div>';
+  document.getElementById('networkPlaces').innerHTML = netHtml;
+
+  var nodes = document.querySelectorAll('[data-sidebar]');
+  for (var i = 0; i < nodes.length; i++) {
+    (function (node) {
+      node.onclick = function () {
+        sidebarIndex = parseInt(node.getAttribute('data-sidebar'), 10);
+        zone = 'sidebar'; updateFocus(); activateSidebar();
+      };
+    })(nodes[i]);
+  }
+}
+
+function toolbarItems() {
+  var items = [
+    { id: 'up', label: 'Up', icon: ICONS.up },
+    { id: 'search', label: 'Search', icon: ICONS.search },
+    { id: 'sort', label: 'Sort: ' + prefs.sort, icon: ICONS.sort },
+    { id: 'hidden', label: 'Hidden', icon: ICONS.eye, on: prefs.hidden },
+    { id: 'view', label: prefs.view === 'grid' ? 'List' : 'Grid', icon: prefs.view === 'grid' ? ICONS.list : ICONS.grid },
+    { id: 'new', label: 'New folder', icon: ICONS.plus },
+    { id: 'refresh', label: 'Refresh', icon: ICONS.refresh }
+  ];
+  if (clipboard) items.splice(5, 0, { id: 'paste', label: 'Paste', icon: ICONS.paste, on: true });
+  return items;
+}
+function renderToolbar() {
+  var items = toolbarItems();
+  document.getElementById('toolbar').innerHTML = items.map(function (item, i) {
+    return '<div class="tool' + (item.on ? ' on' : '') + '" data-tool="' + i + '">' +
+      item.icon + '<span>' + esc(item.label) + '</span></div>';
+  }).join('');
+  var nodes = document.querySelectorAll('[data-tool]');
+  for (var i = 0; i < nodes.length; i++) {
+    (function (node) {
+      node.onclick = function () {
+        toolbarIndex = parseInt(node.getAttribute('data-tool'), 10);
+        zone = 'toolbar'; updateFocus(); activateToolbar();
+      };
+    })(nodes[i]);
+  }
+}
+
+function sortedEntries() {
+  var list = entries.filter(function (entry) {
+    if (!prefs.hidden && entry.name.charAt(0) === '.' && entry.name !== '..') return false;
+    return true;
+  });
+  list.sort(function (a, b) {
+    if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+    if (prefs.sort === 'size') return (b.size || 0) - (a.size || 0);
+    if (prefs.sort === 'date') return (b.mtime || 0) - (a.mtime || 0);
+    if (prefs.sort === 'type') {
+      var byExt = String(a.ext || '').localeCompare(String(b.ext || ''));
+      if (byExt) return byExt;
+    }
+    return a.name.toLowerCase().localeCompare(b.name.toLowerCase());
+  });
+  return list;
+}
+
+function entryMeta(entry) {
+  if (entry.metaText) return entry.metaText;
+  if (current.isSearch && entry.path) return entry.path;
+  if (entry.isDir) return 'Folder';
+  return formatSize(entry.size) + (entry.mtime ? '  ·  ' + new Date(entry.mtime).toLocaleDateString() : '');
+}
+
+function renderGrid() {
+  viewEntries = sortedEntries();
+  var grid = document.getElementById('grid');
+  grid.className = prefs.view === 'list' ? 'list' : '';
+  var empty = document.getElementById('empty');
+  if (!viewEntries.length) {
+    grid.innerHTML = '';
+    empty.className = 'show';
+    empty.innerHTML = ICONS.folder + '<h2>' + esc(current.emptyTitle || 'This folder is empty') + '</h2>' +
+      '<p>' + esc(current.emptyText || 'There is nothing to show here. Press Back to go up, or Green to create a folder.') + '</p>';
+  } else {
+    empty.className = '';
+    var html = '';
+    var maxRender = 1000;
+    viewEntries.slice(0, maxRender).forEach(function (entry, i) {
+      var kind = fileKind(entry);
+      var thumb;
+      if (kind === 'image' && backend === 'service' && current.kind === 'local' &&
+          entry.size < 25 * 1024 * 1024) {
+        thumb = '<img src="' + esc(localFileUrl(entry)) + '" alt="">';
+      } else if (entry.thumbUrl) {
+        thumb = '<img src="' + esc(entry.thumbUrl) + '" alt="">';
+      } else {
+        thumb = '<span class="t-' + (entry.iconKind || kind) + '">' + (ICONS[entry.iconKind || kind] || ICONS.file) + '</span>';
+      }
+      html += '<div class="card" data-card="' + i + '">' +
+        '<div class="thumb">' + thumb + '</div>' +
+        '<div class="name">' + esc(entry.name) + '</div>' +
+        '<div class="meta">' + esc(entryMeta(entry)) + '</div></div>';
+    });
+    if (viewEntries.length > maxRender) {
+      html += '<div class="card"><div class="thumb"><span class="t-file">' + ICONS.info + '</span></div>' +
+        '<div class="name">+' + (viewEntries.length - maxRender) + ' more</div>' +
+        '<div class="meta">Use Search to narrow this folder down</div></div>';
+    }
+    grid.innerHTML = html;
+    var nodes = grid.querySelectorAll('[data-card]');
+    for (var i = 0; i < nodes.length; i++) {
+      (function (node) {
+        node.onclick = function () {
+          gridIndex = parseInt(node.getAttribute('data-card'), 10);
+          zone = 'grid'; updateFocus(); openEntry(viewEntries[gridIndex]);
+        };
+        node.onmouseenter = function () {
+          if (zone === 'grid' || zone === 'sidebar') {
+            gridIndex = parseInt(node.getAttribute('data-card'), 10);
+            zone = 'grid'; updateFocus();
+          }
+        };
+      })(nodes[i]);
+    }
+  }
+  if (gridIndex >= viewEntries.length) gridIndex = Math.max(0, viewEntries.length - 1);
+  renderHeader();
+  renderDetails();
+  updateFocus();
+}
+
+function renderHeader() {
+  document.getElementById('title').textContent = current.title || 'Files';
+  var where = current.kind === 'local' ? current.path
+    : current.kind === 'network' ? 'DLNA media servers and WebDAV / NAS shares'
+    : (current.subtitle || current.path || '');
+  var count = viewEntries.length + (viewEntries.length === 1 ? ' item' : ' items');
+  var clip = clipboard ? '  ·  ' + (clipboard.move ? 'Cut: ' : 'Copied: ') + clipboard.name : '';
+  document.getElementById('subtitle').textContent = where + '   ·   ' + count + clip;
+}
+
+function renderDetails() {
+  var box = document.getElementById('details');
+  box.className = prefs.details ? '' : 'hidden';
+  if (!prefs.details) return;
+  var entry = viewEntries[gridIndex];
+  if (!entry) {
+    box.innerHTML = '<div id="detailPreview"><span class="t-folder">' + ICONS.folder + '</span></div>' +
+      '<div id="detailName">Nothing selected</div><div id="detailKind">Use the D-pad to browse</div>';
+    return;
+  }
+  var kind = fileKind(entry);
+  var preview;
+  if (kind === 'image' && backend === 'service' && current.kind === 'local') {
+    preview = '<img src="' + esc(localFileUrl(entry)) + '" alt="">';
+  } else if (entry.thumbUrl) {
+    preview = '<img src="' + esc(entry.thumbUrl) + '" alt="">';
+  } else {
+    preview = '<span class="t-' + (entry.iconKind || kind) + '">' + (ICONS[entry.iconKind || kind] || ICONS.file) + '</span>';
+  }
+  var place = null;
+  places.forEach(function (p) { if (p.path === entry.path) place = p; });
+  var usage = '';
+  if (place && place.total) {
+    var usedPct = Math.round((1 - place.free / place.total) * 100);
+    usage = '<div class="usage"><div class="usage-bar"><div class="usage-fill" style="width:' + usedPct + '%"></div></div>' +
+      '<p>' + formatSize(place.free) + ' free of ' + formatSize(place.total) + ' (' + usedPct + '% used)</p></div>';
+  }
+  box.innerHTML =
+    '<div id="detailPreview">' + preview + '</div>' +
+    '<div id="detailName">' + esc(entry.name) + '</div>' +
+    '<div id="detailKind">' + esc(entry.detailKind || kindLabel(entry)) + '</div>' +
+    '<div class="detail-rows">' +
+      (entry.isDir ? '' : '<div class="detail-row"><span>Size</span><span>' + formatSize(entry.size) + '</span></div>') +
+      (entry.mtime ? '<div class="detail-row"><span>Modified</span><span>' + esc(formatDate(entry.mtime)) + '</span></div>' : '') +
+      (entry.mode ? '<div class="detail-row"><span>Permissions</span><span>' + esc(entry.mode) + '</span></div>' : '') +
+    '</div>' + usage +
+    '<div id="detailPath">' + esc(entry.path || entry.url || '') + '</div>';
+}
+
+function renderHints() {
+  document.getElementById('hints').innerHTML =
+    '<div class="hint"><span class="key">OK</span> Open</div>' +
+    '<div class="hint"><span class="key">↩</span> Back</div>' +
+    '<div class="hint"><span class="cdot blue"></span> Options</div>' +
+    '<div class="hint"><span class="cdot green"></span> New folder</div>' +
+    '<div class="hint"><span class="cdot yellow"></span> Rename</div>' +
+    '<div class="hint"><span class="cdot red"></span> Delete</div>' +
+    '<div class="hint"><span class="key">CH</span> Page up / down</div>';
+}
+
+function updateFocus() {
+  var i, nodes;
+  nodes = document.querySelectorAll('[data-sidebar]');
+  for (i = 0; i < nodes.length; i++) {
+    nodes[i].classList.toggle('focused', zone === 'sidebar' &&
+      parseInt(nodes[i].getAttribute('data-sidebar'), 10) === sidebarIndex);
+  }
+  nodes = document.querySelectorAll('[data-tool]');
+  for (i = 0; i < nodes.length; i++) {
+    nodes[i].classList.toggle('focused', zone === 'toolbar' &&
+      parseInt(nodes[i].getAttribute('data-tool'), 10) === toolbarIndex);
+  }
+  nodes = document.querySelectorAll('[data-card]');
+  var focusedCard = null;
+  for (i = 0; i < nodes.length; i++) {
+    var isFocused = zone === 'grid' &&
+      parseInt(nodes[i].getAttribute('data-card'), 10) === gridIndex;
+    nodes[i].classList.toggle('focused', isFocused);
+    if (isFocused) focusedCard = nodes[i];
+  }
+  if (focusedCard) {
+    try { focusedCard.scrollIntoView({ block: 'nearest' }); }
+    catch (e) { focusedCard.scrollIntoView(false); }
+  }
+  if (zone === 'grid') renderDetails();
+}
+
+function columns() {
+  if (prefs.view === 'list') return 1;
+  var grid = document.getElementById('grid');
+  var card = grid.querySelector('.card');
+  if (!card) return 4;
+  return Math.max(1, Math.floor((grid.clientWidth + 18) / (card.offsetWidth + 18)));
+}
+
+/* ============================== Navigation ============================== */
+function snapshot() {
+  return {
+    current: JSON.parse(JSON.stringify(current)),
+    entries: entries, gridIndex: gridIndex, activePlacePath: activePlacePath
+  };
+}
+function openLocation(loc, push) {
+  if (push !== false) historyStack.push(snapshot());
+  current = loc;
+  gridIndex = 0;
+  zone = 'grid';
+  loadCurrent();
+}
+function goBack() {
+  if (playerState) { closePlayer(); return; }
+  if (modalState) { closeModal(); return; }
+  if (historyStack.length) {
+    var snap = historyStack.pop();
+    current = snap.current;
+    entries = snap.entries;
+    gridIndex = snap.gridIndex || 0;
+    activePlacePath = snap.activePlacePath;
+    zone = 'grid';
+    renderSidebar(); renderToolbar(); renderGrid();
+    return;
+  }
+  // Nothing left in the app: hand control back to TizenBrew.
+  toast('Back to TizenBrew');
+  setTimeout(function () { window.history.back(); }, 250);
+}
+function goUp() {
+  if (current.kind === 'local' && current.path !== '/') {
+    var parent = current.path.replace(/\/[^/]+\/?$/, '') || '/';
+    openLocation({ kind: 'local', path: parent, title: parent === '/' ? 'Root' : parent.split('/').pop() });
+  } else if (historyStack.length) {
+    goBack();
+  } else {
+    zone = 'sidebar'; updateFocus();
+  }
+}
+
+function activateSidebar() {
+  var item = sidebarItems[sidebarIndex];
+  if (!item) return;
+  if (item.type === 'place') {
+    historyStack = [];
+    activePlacePath = item.place.path;
+    openLocation({ kind: 'local', path: item.place.path, title: item.place.label }, false);
+  } else if (item.type === 'network-home') {
+    historyStack = [];
+    openLocation(networkHomeLocation(), false);
+  } else if (item.type === 'saved-server') {
+    historyStack = [];
+    connectWebDav(item.server, false);
+  } else if (item.type === 'add-server') {
+    showAddServer();
+  }
+  renderSidebar();
+}
+
+function networkHomeLocation() {
+  return { kind: 'network', path: 'network', title: 'Network',
+    emptyTitle: 'Network', emptyText: '' };
+}
+function networkHomeEntries() {
+  var list = [
+    { name: 'Find DLNA media servers', isDir: true, isFile: false, size: 0, ext: '',
+      iconKind: 'network', action: 'discover-dlna', path: 'dlna://discover',
+      metaText: 'Scan your home network', detailKind: 'DLNA / UPnP discovery' },
+    { name: 'Add WebDAV server…', isDir: true, isFile: false, size: 0, ext: '',
+      iconKind: 'server', action: 'add-server', path: 'webdav://add',
+      metaText: 'NAS, Nextcloud, Synology…', detailKind: 'WebDAV share' }
+  ];
+  savedServers().forEach(function (server) {
+    list.push({ name: server.name, isDir: true, isFile: false, size: 0, ext: '',
+      iconKind: 'server', action: 'saved-server', server: server, path: server.url,
+      metaText: server.url, detailKind: 'Saved WebDAV server' });
+  });
+  return list;
+}
+
+/* ============================== Loading ============================== */
+function loadCurrent() {
+  renderSidebar(); renderToolbar(); renderHeader();
+  if (current.kind === 'network') {
+    entries = networkHomeEntries();
+    setLoading(false);
+    renderGrid();
+    return;
+  }
+  setLoading(true, current.kind === 'dlna' ? 'Talking to media server…'
+    : current.kind === 'webdav' ? 'Connecting to server…' : 'Loading ' + current.path + '…');
+
+  var done = function (list) {
+    entries = list || [];
+    setLoading(false);
+    renderGrid();
+  };
+  var fail = function (err) {
+    setLoading(false);
+    entries = [];
+    current.emptyTitle = 'Could not open this';
+    current.emptyText = err.message + '  Press Back to return, or Refresh to try again.';
+    renderGrid();
+    toast(err.message);
+  };
+
+  if (current.kind === 'dlna') {
+    api('POST', '/api/dlna/browse', { controlUrl: current.controlUrl, objectId: current.path })
+      .then(function (data) { done(data.entries); }).catch(fail);
+    return;
+  }
+  if (current.kind === 'webdav') {
+    api('POST', '/api/webdav/list', {
+      url: current.path, username: current.webdav.username, password: current.webdav.password
+    }).then(function (data) { done(data.entries); }).catch(fail);
+    return;
+  }
+  // local
+  if (backend === 'service') {
+    api('GET', '/api/list?path=' + encodeURIComponent(current.path))
+      .then(function (data) { done(data.entries); }).catch(fail);
+  } else if (backend === 'tizen') {
+    tizenList(current.path, done, fail);
+  } else {
+    setTimeout(function () { done(demoEntries(current.path)); }, 250);
+  }
+}
+function refresh() { loadCurrent(); toast('Refreshed'); }
+
+/* ---- Tizen filesystem fallback (read-only, if the service is down) ---- */
+function tizenList(pathName, done, fail) {
+  try {
+    window.tizen.filesystem.resolve(pathName, function (dir) {
+      dir.listFiles(function (files) {
+        done(files.map(function (f) {
+          return {
+            name: f.name, path: f.fullPath, isDir: f.isDirectory,
+            isFile: !f.isDirectory, isSymlink: false,
+            size: f.fileSize || 0,
+            mtime: f.modified ? f.modified.getTime() : 0,
+            mode: '', ext: f.isDirectory ? '' :
+              (f.name.split('.').pop() || '').toLowerCase(),
+            uri: (function () { try { return f.toURI(); } catch (e) { return ''; } })()
+          };
+        }));
+      }, function (err) { fail(new Error(err.message || 'Cannot list this folder')); });
+    }, function (err) { fail(new Error(err.message || 'Cannot open ' + pathName)); }, 'r');
+  } catch (e) { fail(e); }
+}
+
+/* ---- Demo data (only when neither service nor TV APIs exist) ---- */
+function demoEntries(pathName) {
+  var now = Date.now();
+  function f(name, size, ext) {
+    return { name: name, path: (pathName === '/' ? '' : pathName) + '/' + name,
+      isDir: false, isFile: true, size: size, ext: ext, mtime: now - 86400000 * 3, mode: '0644' };
+  }
+  function d(name) {
+    return { name: name, path: (pathName === '/' ? '' : pathName) + '/' + name,
+      isDir: true, isFile: false, size: 0, ext: '', mtime: now - 86400000 * 9, mode: '0755' };
+  }
+  if (pathName.indexOf('Movies') !== -1) {
+    return [f('Dune Part Two (2024).mkv', 18253611008, 'mkv'),
+            f('Spirited Away.mp4', 2147483648, 'mp4'),
+            f('Spirited Away.srt', 98210, 'srt')];
+  }
+  if (pathName.indexOf('Photos') !== -1) {
+    return [f('IMG_2041.jpg', 4200000, 'jpg'), f('IMG_2042.jpg', 3900000, 'jpg'),
+            f('sunset.png', 6100000, 'png')];
+  }
+  return [d('Movies'), d('Photos'), d('Music'), d('Documents'),
+          f('notes.txt', 4210, 'txt'), f('backup.zip', 982000000, 'zip'),
+          f('config.json', 1830, 'json'), f('manual.pdf', 5240000, 'pdf'),
+          f('.hidden-file', 128, '')];
+}
+
+/* ============================== Opening entries ============================== */
+function openEntry(entry) {
+  if (!entry) return;
+  if (entry.action === 'discover-dlna') { discoverDlna(); return; }
+  if (entry.action === 'add-server') { showAddServer(); return; }
+  if (entry.action === 'saved-server') { connectWebDav(entry.server); return; }
+  if (entry.action === 'dlna-server') {
+    openLocation({ kind: 'dlna', path: '0', title: entry.name,
+      controlUrl: entry.controlUrl, subtitle: entry.metaText || 'DLNA media server' });
+    return;
+  }
+  if (entry.isDir) {
+    if (current.kind === 'dlna') {
+      openLocation({ kind: 'dlna', path: entry.objectId || '0', title: entry.name,
+        controlUrl: current.controlUrl, subtitle: current.title });
+    } else if (current.kind === 'webdav') {
+      openLocation({ kind: 'webdav', path: entry.url || entry.path, title: entry.name,
+        webdav: current.webdav, subtitle: current.webdav.name });
+    } else {
+      openLocation({ kind: 'local', path: entry.path, title: entry.name });
+    }
+    return;
+  }
+  openFile(entry);
+}
+
+function discoverDlna() {
+  if (backend !== 'service') {
+    toast('DLNA discovery needs the File Browser service running on the TV');
+    return;
+  }
+  setLoading(true, 'Scanning your network for media servers…');
+  api('GET', '/api/dlna/discover').then(function (data) {
+    setLoading(false);
+    if (!data.servers.length) {
+      toast('No DLNA media servers found. Check the NAS / PC media sharing is on.');
+      return;
+    }
+    historyStack.push(snapshot());
+    current = { kind: 'network', path: 'dlna', title: 'DLNA media servers',
+      subtitle: 'Found on your home network' };
+    entries = data.servers.map(function (server) {
+      return { name: server.name, isDir: true, isFile: false, size: 0, ext: '',
+        iconKind: 'server', action: 'dlna-server', controlUrl: server.controlUrl,
+        path: server.location, metaText: server.detail || 'DLNA media server',
+        detailKind: 'DLNA media server' };
+    });
+    gridIndex = 0; zone = 'grid';
+    renderSidebar(); renderToolbar(); renderGrid();
+  }).catch(function (err) {
+    setLoading(false);
+    toast(err.message);
+  });
+}
+
+function connectWebDav(server) {
+  if (backend !== 'service') {
+    toast('WebDAV needs the File Browser service running on the TV');
+    return;
+  }
+  openLocation({
+    kind: 'webdav', path: server.url, title: server.name,
+    subtitle: server.url,
+    webdav: { name: server.name, url: server.url,
+      username: server.username || '', password: server.password || '', sessionId: null }
+  }, historyStack.length > 0);
+}
+
+/* ============================== File operations ============================== */
+function requireService(actionName) {
+  if (backend === 'service' && current.kind === 'local') return true;
+  if (current.kind !== 'local') toast(actionName + ' is not available on network shares');
+  else if (backend === 'tizen') toast(actionName + ' needs the service (read-only fallback is active)');
+  else toast(actionName + ' works on the TV once the service is connected');
+  return false;
+}
+function selectedEntry() { return viewEntries[gridIndex]; }
+
+function doNewFolder() {
+  if (!requireService('Creating folders')) return;
+  showPrompt('New folder', 'Folder name', '', 'Create', function (name) {
+    if (!name) return;
+    api('POST', '/api/mkdir', { path: current.path, name: name })
+      .then(function () { toast('Created ' + name); loadCurrent(); })
+      .catch(function (err) { toast(err.message); });
+  });
+}
+function doRename() {
+  var entry = selectedEntry();
+  if (!entry || entry.action) { toast('Select a file or folder first'); return; }
+  if (!requireService('Renaming')) return;
+  showPrompt('Rename', 'New name', entry.name, 'Rename', function (name) {
+    if (!name || name === entry.name) return;
+    api('POST', '/api/rename', { path: entry.path, newName: name })
+      .then(function () { toast('Renamed to ' + name); loadCurrent(); })
+      .catch(function (err) { toast(err.message); });
+  });
+}
+function doDelete() {
+  var entry = selectedEntry();
+  if (!entry || entry.action) { toast('Select a file or folder first'); return; }
+  if (!requireService('Deleting')) return;
+  showConfirm('Delete ' + (entry.isDir ? 'folder' : 'file') + '?',
+    '"' + entry.name + '"' + (entry.isDir ? ' and everything inside it' : '') +
+    ' will be permanently deleted from ' + entry.path + '. This cannot be undone.',
+    'Delete', true, function () {
+      api('POST', '/api/delete', { path: entry.path })
+        .then(function () { toast('Deleted ' + entry.name); loadCurrent(); })
+        .catch(function (err) { toast(err.message); });
+    });
+}
+function doCopy(move) {
+  var entry = selectedEntry();
+  if (!entry || entry.action) { toast('Select a file or folder first'); return; }
+  if (!requireService(move ? 'Moving' : 'Copying')) return;
+  clipboard = { path: entry.path, name: entry.name, move: !!move };
+  renderToolbar(); renderHeader();
+  toast((move ? 'Cut ' : 'Copied ') + entry.name + ' — go to the destination and press Paste');
+}
+function doPaste() {
+  if (!clipboard) { toast('Nothing to paste'); return; }
+  if (!requireService('Pasting')) return;
+  var item = clipboard;
+  setLoading(true, (item.move ? 'Moving ' : 'Copying ') + item.name + '…');
+  api('POST', '/api/copy', { path: item.path, destDir: current.path, move: item.move })
+    .then(function () {
+      setLoading(false);
+      if (item.move) clipboard = null;
+      toast((item.move ? 'Moved ' : 'Copied ') + item.name + ' here');
+      renderToolbar(); loadCurrent();
+    })
+    .catch(function (err) { setLoading(false); toast(err.message); });
+}
+
+function doSearch() {
+  showPrompt('Search', current.kind === 'local'
+      ? 'Search this folder and everything inside it'
+      : 'Filter what is on screen',
+    '', 'Search', function (query) {
+      if (!query) return;
+      if (current.kind !== 'local' || backend !== 'service') {
+        var q = query.toLowerCase();
+        historyStack.push(snapshot());
+        current = JSON.parse(JSON.stringify(current));
+        current.title = 'Search: ' + query;
+        current.isSearch = true;
+        entries = entries.filter(function (e) {
+          return e.name.toLowerCase().indexOf(q) !== -1;
+        });
+        gridIndex = 0; zone = 'grid'; renderGrid();
+        return;
+      }
+      setLoading(true, 'Searching for "' + query + '"…');
+      api('GET', '/api/search?path=' + encodeURIComponent(current.path) +
+          '&q=' + encodeURIComponent(query))
+        .then(function (data) {
+          setLoading(false);
+          historyStack.push(snapshot());
+          current = { kind: 'local', path: current.path, title: 'Search: ' + query, isSearch: true,
+            emptyTitle: 'No matches', emptyText: 'Nothing matching "' + query + '" was found under ' + current.path + '.' };
+          entries = data.entries;
+          gridIndex = 0; zone = 'grid';
+          renderSidebar(); renderToolbar(); renderGrid();
+        })
+        .catch(function (err) { setLoading(false); toast(err.message); });
+    });
+}
+
+function activateToolbar() {
+  var item = toolbarItems()[toolbarIndex];
+  if (!item) return;
+  if (item.id === 'up') goUp();
+  else if (item.id === 'search') doSearch();
+  else if (item.id === 'sort') {
+    var order = ['name', 'size', 'date', 'type'];
+    prefs.sort = order[(order.indexOf(prefs.sort) + 1) % order.length];
+    savePrefs(); renderToolbar(); renderGrid();
+    toast('Sorted by ' + prefs.sort);
+  } else if (item.id === 'hidden') {
+    prefs.hidden = !prefs.hidden; savePrefs();
+    renderToolbar(); renderGrid();
+    toast(prefs.hidden ? 'Showing hidden files' : 'Hiding hidden files');
+  } else if (item.id === 'view') {
+    prefs.view = prefs.view === 'grid' ? 'list' : 'grid'; savePrefs();
+    renderToolbar(); renderGrid();
+  } else if (item.id === 'new') doNewFolder();
+  else if (item.id === 'paste') doPaste();
+  else if (item.id === 'refresh') refresh();
+  updateFocus();
+}
+
+function showOptions() {
+  var entry = selectedEntry();
+  var items = [];
+  if (entry && entry.action) {
+    items.push({ label: 'Open', icon: ICONS.play,
+      action: function () { openEntry(entry); } });
+  } else if (entry) {
+    items.push({ label: entry.isDir ? 'Open' : 'Open / play', icon: ICONS.play,
+      action: function () { openEntry(entry); } });
+    if (current.kind === 'local') {
+      items.push({ label: 'Copy', icon: ICONS.copy, action: function () { doCopy(false); } });
+      items.push({ label: 'Cut (move)', icon: ICONS.cut, action: function () { doCopy(true); } });
+      if (clipboard) items.push({ label: 'Paste here', icon: ICONS.paste, action: doPaste });
+      items.push({ label: 'Rename', icon: ICONS.rename, action: doRename });
+      items.push({ label: 'New folder here', icon: ICONS.plus, action: doNewFolder });
+      items.push({ label: 'Show full path', icon: ICONS.link,
+        action: function () { toast(entry.path); } });
+      items.push({ label: 'Delete', icon: ICONS.trash, danger: true, action: doDelete });
+    }
+  } else {
+    if (clipboard && current.kind === 'local') {
+      items.push({ label: 'Paste here', icon: ICONS.paste, action: doPaste });
+    }
+    items.push({ label: 'New folder here', icon: ICONS.plus, action: doNewFolder });
+    items.push({ label: 'Search here', icon: ICONS.search, action: doSearch });
+    items.push({ label: 'Refresh', icon: ICONS.refresh, action: refresh });
+  }
+  items.push({ label: prefs.details ? 'Hide details panel' : 'Show details panel',
+    icon: ICONS.info, action: function () {
+      prefs.details = !prefs.details; savePrefs(); renderGrid();
+    } });
+  showMenu(entry ? entry.name : 'Options', items);
+}
+
+/* ============================== Modals ============================== */
+function openModal(html, focusables) {
+  var root = document.getElementById('modalRoot');
+  root.innerHTML = '<div class="modal">' + html + '</div>';
+  root.className = 'show';
+  modalState = { focusables: focusables || [] };
+  modalIndex = 0;
+  zone = 'modal';
+  bindModalFocusables();
+  updateModalFocus();
+}
+function closeModal() {
+  var root = document.getElementById('modalRoot');
+  root.className = '';
+  root.innerHTML = '';
+  modalState = null;
+  if (zone === 'modal') zone = viewEntries.length ? 'grid' : 'sidebar';
+  updateFocus();
+}
+function bindModalFocusables() {
+  if (!modalState) return;
+  modalState.focusables.forEach(function (item, i) {
+    if (!item.el) return;
+    item.el.onclick = function () {
+      modalIndex = i; updateModalFocus();
+      if (item.input) { item.el.focus(); }
+      else if (item.action) item.action();
+    };
+  });
+}
+function updateModalFocus() {
+  if (!modalState) return;
+  modalState.focusables.forEach(function (item, i) {
+    if (item.el) item.el.classList.toggle('focused', i === modalIndex);
+  });
+  var currentItem = modalState.focusables[modalIndex];
+  if (currentItem && currentItem.el) {
+    try { currentItem.el.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+  }
+}
+function modalActivate() {
+  if (!modalState) return;
+  var item = modalState.focusables[modalIndex];
+  if (!item) return;
+  if (item.input) {
+    // Focusing a real input is what brings up Samsung's on-screen keyboard.
+    item.el.focus();
+    try { item.el.select(); } catch (e) {}
+  } else if (item.action) {
+    item.action();
+  }
+}
+function showConfirm(title, body, confirmLabel, danger, onConfirm) {
+  openModal(
+    '<h2>' + esc(title) + '</h2><div class="modal-body">' + esc(body) + '</div>' +
+    '<div class="modal-buttons">' +
+      '<div class="btn" id="modalCancel">Cancel</div>' +
+      '<div class="btn ' + (danger ? 'danger' : 'primary') + '" id="modalOk">' + esc(confirmLabel) + '</div>' +
+    '</div>',
+    [
+      { el: null, action: closeModal },
+      { el: null, action: function () { closeModal(); onConfirm(); } }
+    ]
+  );
+  modalState.focusables[0].el = document.getElementById('modalCancel');
+  modalState.focusables[1].el = document.getElementById('modalOk');
+  modalIndex = 0; // Cancel first: deleting should never be the default.
+  bindModalFocusables(); updateModalFocus();
+}
+function showPrompt(title, label, initialValue, okLabel, onSubmit) {
+  openModal(
+    '<h2>' + esc(title) + '</h2>' +
+    '<label>' + esc(label) + '</label>' +
+    '<input id="modalInput" type="text" value="' + esc(initialValue || '') + '" autocomplete="off">' +
+    '<div class="modal-body" style="margin-top:14px">Press OK on the field to open the TV keyboard.</div>' +
+    '<div class="modal-buttons">' +
+      '<div class="btn" id="modalCancel">Cancel</div>' +
+      '<div class="btn primary" id="modalOk">' + esc(okLabel) + '</div>' +
+    '</div>',
+    [{ el: null, input: true }, { el: null, action: closeModal },
+     { el: null, action: function () {
+        var value = document.getElementById('modalInput').value.trim();
+        closeModal(); onSubmit(value);
+      } }]
+  );
+  modalState.focusables[0].el = document.getElementById('modalInput');
+  modalState.focusables[1].el = document.getElementById('modalCancel');
+  modalState.focusables[2].el = document.getElementById('modalOk');
+  bindModalFocusables(); updateModalFocus();
+}
+function showMenu(title, items) {
+  var html = '<h2>' + esc(title) + '</h2>';
+  items.forEach(function (item, i) {
+    html += '<div class="menu-item' + (item.danger ? ' danger' : '') + '" id="menuItem' + i + '">' +
+      item.icon + '<span>' + esc(item.label) + '</span></div>';
+  });
+  openModal(html, items.map(function (item) {
+    return { el: null, action: function () { closeModal(); item.action(); } };
+  }));
+  items.forEach(function (item, i) {
+    modalState.focusables[i].el = document.getElementById('menuItem' + i);
+  });
+  bindModalFocusables(); updateModalFocus();
+}
+function showAddServer() {
+  if (backend !== 'service') {
+    toast('Adding a server needs the File Browser service running on the TV');
+    return;
+  }
+  openModal(
+    '<h2>Add WebDAV server</h2>' +
+    '<div class="modal-body">Works with most NAS boxes and Nextcloud. ' +
+    'Examples: <b>http://192.168.1.10:5005/</b> (Synology WebDAV), ' +
+    '<b>http://192.168.1.10/remote.php/dav/files/USER/</b> (Nextcloud). ' +
+    'Plain SMB/Windows shares cannot be opened directly by a Tizen app — ' +
+    'turn on WebDAV or DLNA media sharing on the NAS instead.</div>' +
+    '<label>NAME</label><input id="srvName" type="text" value="My NAS" autocomplete="off">' +
+    '<label>SERVER URL</label><input id="srvUrl" type="text" value="http://" autocomplete="off">' +
+    '<label>USERNAME (IF NEEDED)</label><input id="srvUser" type="text" autocomplete="off">' +
+    '<label>PASSWORD (IF NEEDED)</label><input id="srvPass" type="password" autocomplete="off">' +
+    '<div class="modal-buttons">' +
+      '<div class="btn" id="modalCancel">Cancel</div>' +
+      '<div class="btn primary" id="modalOk">Save &amp; connect</div>' +
+    '</div>',
+    [
+      { el: null, input: true }, { el: null, input: true },
+      { el: null, input: true }, { el: null, input: true },
+      { el: null, action: closeModal },
+      { el: null, action: function () {
+          var server = {
+            name: document.getElementById('srvName').value.trim() || 'WebDAV server',
+            url: document.getElementById('srvUrl').value.trim(),
+            username: document.getElementById('srvUser').value.trim(),
+            password: document.getElementById('srvPass').value
+          };
+          if (!/^https?:\/\//i.test(server.url)) {
+            toast('The URL needs to start with http:// or https://');
+            return;
+          }
+          var list = savedServers().filter(function (s) { return s.url !== server.url; });
+          list.push(server);
+          saveServers(list);
+          closeModal();
+          renderSidebar();
+          connectWebDav(server);
+        } }
+    ]
+  );
+  ['srvName', 'srvUrl', 'srvUser', 'srvPass'].forEach(function (id, i) {
+    modalState.focusables[i].el = document.getElementById(id);
+  });
+  modalState.focusables[4].el = document.getElementById('modalCancel');
+  modalState.focusables[5].el = document.getElementById('modalOk');
+  bindModalFocusables(); updateModalFocus();
+}
+
+/* ============================== Player / viewer ============================== */
+function entryStreamUrl(entry, cb) {
+  if (current.kind === 'dlna') { cb(entry.url || entry.path); return; }
+  if (current.kind === 'webdav') {
+    var finish = function (sessionId) {
+      cb(SERVICE + '/api/webdav/file?id=' + encodeURIComponent(sessionId) +
+         '&url=' + encodeURIComponent(entry.url || entry.path));
+    };
+    if (current.webdav.sessionId) { finish(current.webdav.sessionId); return; }
+    api('POST', '/api/webdav/session', {
+      username: current.webdav.username, password: current.webdav.password
+    }).then(function (data) {
+      current.webdav.sessionId = data.id;
+      finish(data.id);
+    }).catch(function (err) { toast(err.message); });
+    return;
+  }
+  cb(localFileUrl(entry));
+}
+
+function openFile(entry) {
+  var kind = fileKind(entry);
+  if (kind === 'video' || kind === 'audio') {
+    entryStreamUrl(entry, function (src) { showMediaPlayer(entry, src, kind); });
+  } else if (kind === 'image') {
+    entryStreamUrl(entry, function (src) { showImageViewer(entry, src); });
+  } else if (kind === 'text' || kind === 'code') {
+    showTextViewer(entry);
+  } else {
+    toast('No preview for .' + (entry.ext || 'this') + ' files — press Blue for options');
+    renderDetails();
+  }
+}
+
+function showPlayerShell(entry, sub) {
+  document.getElementById('player').className = 'show';
+  document.getElementById('playerTitle').textContent = entry.name;
+  document.getElementById('playerSub').textContent = sub || entry.path || '';
+  zone = 'player';
+}
+function closePlayer() {
+  var media = document.getElementById('playerMedia');
+  var el = media.querySelector('video, audio');
+  if (el) { try { el.pause(); el.removeAttribute('src'); el.load(); } catch (e) {} }
+  media.innerHTML = '';
+  document.getElementById('player').className = '';
+  playerState = null;
+  zone = 'grid';
+  updateFocus();
+}
+function showMediaPlayer(entry, src, kind) {
+  showPlayerShell(entry, kindLabel(entry) + '  ·  ' + formatSize(entry.size));
+  var media = document.getElementById('playerMedia');
+  if (kind === 'audio') {
+    media.innerHTML = '<div class="audio-art">' + ICONS.audio + '</div>' +
+      '<audio id="playerEl" src="' + esc(src) + '" autoplay></audio>';
+  } else {
+    media.innerHTML = '<video id="playerEl" src="' + esc(src) + '" autoplay></video>';
+  }
+  var el = document.getElementById('playerEl');
+  playerState = { type: kind, entry: entry, el: el };
+  el.addEventListener('timeupdate', updateProgress);
+  el.addEventListener('loadedmetadata', updateProgress);
+  el.addEventListener('error', function () {
+    toast('The TV could not play this file. The codec may not be supported.');
+  });
+  var playPromise = el.play();
+  if (playPromise && playPromise.catch) playPromise.catch(function () {});
+  updateProgress();
+}
+function updateProgress() {
+  if (!playerState || !playerState.el) return;
+  var el = playerState.el;
+  var pct = el.duration ? (el.currentTime / el.duration) * 100 : 0;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('timeNow').textContent = formatTime(el.currentTime);
+  document.getElementById('timeEnd').textContent = formatTime(el.duration);
+}
+function showImageViewer(entry, src) {
+  showPlayerShell(entry, 'Image  ·  ' + formatSize(entry.size) + '  ·  ◀ ▶ for previous / next');
+  document.getElementById('playerMedia').innerHTML = '<img src="' + esc(src) + '" alt="">';
+  document.getElementById('progressFill').style.width = '0';
+  document.getElementById('timeNow').textContent = '';
+  document.getElementById('timeEnd').textContent = '';
+  playerState = { type: 'image', entry: entry, el: null };
+}
+function stepImage(direction) {
+  var images = viewEntries.filter(function (e) { return fileKind(e) === 'image'; });
+  if (!images.length || !playerState) return;
+  var idx = images.indexOf(playerState.entry);
+  idx = (idx + direction + images.length) % images.length;
+  var next = images[idx];
+  gridIndex = viewEntries.indexOf(next);
+  entryStreamUrl(next, function (src) { showImageViewer(next, src); });
+}
+function showTextViewer(entry) {
+  var show = function (text, truncated) {
+    showPlayerShell(entry, 'Text  ·  ▲ ▼ scroll' + (truncated ? '  ·  showing first part of file' : ''));
+    document.getElementById('playerMedia').innerHTML = '<pre id="textPre">' + esc(text) + '</pre>';
+    document.getElementById('progressFill').style.width = '0';
+    document.getElementById('timeNow').textContent = '';
+    document.getElementById('timeEnd').textContent = '';
+    playerState = { type: 'text', entry: entry, el: null, scroll: 0 };
+  };
+  if (current.kind === 'local' && backend === 'service') {
+    setLoading(true, 'Opening ' + entry.name + '…');
+    api('GET', '/api/text?path=' + encodeURIComponent(entry.path))
+      .then(function (data) { setLoading(false); show(data.text, data.truncated); })
+      .catch(function (err) { setLoading(false); toast(err.message); });
+  } else {
+    entryStreamUrl(entry, function (src) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('GET', src, true);
+      xhr.onload = function () { show(xhr.responseText.slice(0, 512 * 1024), xhr.responseText.length > 512 * 1024); };
+      xhr.onerror = function () { toast('Could not open this file'); };
+      xhr.send();
+    });
+  }
+}
+
+/* ============================== Remote keys ============================== */
+function registerRemoteKeys() {
+  var keys = ['MediaPlay', 'MediaPause', 'MediaPlayPause', 'MediaStop',
+    'MediaFastForward', 'MediaRewind', 'MediaTrackNext', 'MediaTrackPrevious',
+    'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue',
+    'ChannelUp', 'ChannelDown', 'Info', 'Menu', 'Tools', 'Search',
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  try {
+    if (window.tizen && window.tizen.tvinputdevice) {
+      keys.forEach(function (key) {
+        try { window.tizen.tvinputdevice.registerKey(key); } catch (e) { /* unsupported key */ }
+      });
+    }
+  } catch (e) { /* not running on a TV */ }
+}
+
+function moveGrid(dx, dy) {
+  if (!viewEntries.length) {
+    if (dx < 0) { zone = 'sidebar'; updateFocus(); }
+    if (dy < 0) { zone = 'toolbar'; updateFocus(); }
+    return;
+  }
+  var cols = columns();
+  var next = gridIndex;
+  if (dx !== 0) {
+    var col = gridIndex % cols;
+    if (dx < 0 && col === 0) { zone = 'sidebar'; updateFocus(); return; }
+    if (dx > 0 && col === cols - 1) return;
+    next = gridIndex + dx;
+  }
+  if (dy !== 0) {
+    next = gridIndex + dy * cols;
+    if (next < 0) { zone = 'toolbar'; updateFocus(); return; }
+  }
+  if (next < 0 || next >= viewEntries.length) {
+    if (dy > 0 && gridIndex < viewEntries.length - 1) next = viewEntries.length - 1;
+    else return;
+  }
+  gridIndex = next;
+  updateFocus();
+}
+
+document.addEventListener('keydown', function (event) {
+  var code = event.keyCode;
+  var editing = document.activeElement &&
+    (document.activeElement.tagName === 'INPUT' ||
+     document.activeElement.tagName === 'TEXTAREA');
+
+  if (editing) {
+    if (code === 10009 || code === 27) { // Back / Esc leaves the keyboard
+      document.activeElement.blur();
+      event.preventDefault();
+    }
+    return; // let the TV keyboard own everything else
+  }
+
+  var handled = true;
+  if (zone === 'player' && playerState) {
+    var el = playerState.el;
+    if (code === 10009 || code === 27 || code === 8 || code === 413) closePlayer();
+    else if (code === 13 || code === 415 || code === 19 || code === 10252) {
+      if (el) { if (el.paused) el.play(); else el.pause(); }
+    } else if (code === 37 || code === 412) {
+      if (playerState.type === 'image') stepImage(-1);
+      else if (el) el.currentTime = Math.max(0, el.currentTime - 10);
+    } else if (code === 39 || code === 417) {
+      if (playerState.type === 'image') stepImage(1);
+      else if (el) el.currentTime = Math.min(el.duration || 0, el.currentTime + 10);
+    } else if (code === 38 || code === 40) {
+      if (playerState.type === 'text') {
+        var pre = document.getElementById('textPre');
+        if (pre) {
+          playerState.scroll = Math.max(0, playerState.scroll + (code === 40 ? 420 : -420));
+          pre.scrollTop = playerState.scroll;
+        }
+      } else if (el) {
+        el.volume = Math.max(0, Math.min(1, el.volume + (code === 38 ? 0.1 : -0.1)));
+        toast('Volume ' + Math.round(el.volume * 100) + '%');
+      }
+    } else handled = false;
+    if (handled) event.preventDefault();
+    return;
+  }
+
+  if (zone === 'modal' && modalState) {
+    var count = modalState.focusables.length;
+    if (code === 10009 || code === 27 || code === 8) closeModal();
+    else if (code === 38 || code === 37) { modalIndex = (modalIndex - 1 + count) % count; updateModalFocus(); }
+    else if (code === 40 || code === 39) { modalIndex = (modalIndex + 1) % count; updateModalFocus(); }
+    else if (code === 13) modalActivate();
+    else handled = false;
+    if (handled) event.preventDefault();
+    return;
+  }
+
+  switch (code) {
+    case 37: // Left
+      if (zone === 'grid') moveGrid(-1, 0);
+      else if (zone === 'toolbar') {
+        if (toolbarIndex > 0) toolbarIndex--;
+        else zone = 'sidebar';
+        updateFocus();
+      }
+      break;
+    case 39: // Right
+      if (zone === 'sidebar') { zone = viewEntries.length ? 'grid' : 'toolbar'; updateFocus(); }
+      else if (zone === 'toolbar') {
+        toolbarIndex = Math.min(toolbarItems().length - 1, toolbarIndex + 1);
+        updateFocus();
+      } else if (zone === 'grid') moveGrid(1, 0);
+      break;
+    case 38: // Up
+      if (zone === 'sidebar') {
+        sidebarIndex = Math.max(0, sidebarIndex - 1); updateFocus();
+      } else if (zone === 'grid') moveGrid(0, -1);
+      break;
+    case 40: // Down
+      if (zone === 'sidebar') {
+        sidebarIndex = Math.min(sidebarItems.length - 1, sidebarIndex + 1); updateFocus();
+      } else if (zone === 'toolbar') { zone = 'grid'; updateFocus(); }
+      else if (zone === 'grid') moveGrid(0, 1);
+      break;
+    case 13: // OK / Enter
+      if (zone === 'sidebar') activateSidebar();
+      else if (zone === 'toolbar') activateToolbar();
+      else if (zone === 'grid') openEntry(selectedEntry());
+      break;
+    case 10009: case 461: case 27: // Back / Esc
+      goBack();
+      break;
+    case 8: // Backspace (desktop testing)
+      goBack();
+      break;
+    case 403: doDelete(); break;          // Red
+    case 404: doNewFolder(); break;       // Green
+    case 405: doRename(); break;          // Yellow
+    case 406: showOptions(); break;       // Blue
+    case 10133: case 10135: showOptions(); break; // Menu / Tools
+    case 457: // Info
+      prefs.details = !prefs.details; savePrefs(); renderGrid();
+      break;
+    case 427: // Channel up: page up
+      if (zone === 'grid') { gridIndex = Math.max(0, gridIndex - columns() * 3); updateFocus(); }
+      break;
+    case 428: // Channel down: page down
+      if (zone === 'grid') {
+        gridIndex = Math.min(viewEntries.length - 1, gridIndex + columns() * 3);
+        updateFocus();
+      }
+      break;
+    case 10182: // Exit
+      window.history.back();
+      break;
+    default:
+      handled = false;
+  }
+  if (handled) event.preventDefault();
+});
+
+/* ============================== Startup ============================== */
+function setStatus(state, text) {
+  document.getElementById('statusDot').className =
+    'dot' + (state === 'ok' ? ' ok' : state === 'bad' ? ' bad' : '');
+  document.getElementById('statusText').textContent = text;
+}
+function tickClock() {
+  var now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) +
+    '  ·  ' + now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function startWithService() {
+  backend = 'service';
+  setStatus('ok', 'Connected to TV service');
+  setBanner('');
+  api('GET', '/api/places').then(function (data) {
+    places = data.places || [];
+    var first = places.filter(function (p) { return p.kind === 'external'; })[0] ||
+      places.filter(function (p) { return p.kind === 'internal'; })[0] || places[0];
+    historyStack = [];
+    if (first) {
+      activePlacePath = first.path;
+      current = { kind: 'local', path: first.path, title: first.label };
+    }
+    loadCurrent();
+  }).catch(function (err) {
+    places = [{ label: 'Root', path: '/', kind: 'root', detail: 'Entire filesystem' }];
+    current = { kind: 'local', path: '/', title: 'Root' };
+    loadCurrent();
+    toast(err.message);
+  });
+}
+function startWithTizenFallback() {
+  backend = 'tizen';
+  setStatus('', 'Tizen filesystem (read-only)');
+  setBanner('The File Browser service did not answer, so this is the read-only ' +
+    'Tizen filesystem view: internal storage and USB drives only, no rename / delete / network. ' +
+    'Reopen the module from TizenBrew to retry the service.');
+  try {
+    window.tizen.filesystem.listStorages(function (storages) {
+      places = storages
+        .filter(function (s) { return s.state === 'MOUNTED'; })
+        .map(function (s) {
+          return {
+            label: s.label.indexOf('removable') === 0 ? 'USB: ' + s.label : s.label,
+            path: s.label,
+            kind: s.type === 'EXTERNAL' ? 'external' : 'internal',
+            detail: s.type
+          };
+        });
+      if (!places.length) places = [{ label: 'internal0', path: 'internal0', kind: 'internal', detail: '' }];
+      activePlacePath = places[0].path;
+      current = { kind: 'local', path: places[0].path, title: places[0].label };
+      loadCurrent();
+    }, function () { startDemo(); });
+  } catch (e) { startDemo(); }
+}
+function startDemo() {
+  backend = 'demo';
+  setStatus('bad', 'Demo preview');
+  setBanner('Demo preview: the TV service is not reachable from here, so these are sample files. ' +
+    'On the TV, open this module from TizenBrew and it will browse the real filesystem, USB drives and network shares.');
+  places = [
+    { label: 'Root', path: '/', kind: 'root', detail: 'Entire filesystem' },
+    { label: 'Internal media', path: '/opt/usr/media', kind: 'internal', detail: '/opt/usr/media' },
+    { label: 'USB drive', path: '/opt/media/USBDriveA1', kind: 'external', detail: 'exfat' }
+  ];
+  activePlacePath = '/opt/media/USBDriveA1';
+  current = { kind: 'local', path: '/opt/media/USBDriveA1', title: 'USB drive' };
+  loadCurrent();
+}
+
+function init() {
+  registerRemoteKeys();
+  renderHints();
+  renderSidebar();
+  renderToolbar();
+  tickClock();
+  setInterval(tickClock, 30000);
+  setLoading(true, 'Connecting to the TV service…');
+
+  // The service may still be starting when the UI appears, so give it
+  // a few seconds before falling back.
+  var attempts = 0;
+  function tryService() {
+    attempts++;
+    api('GET', '/health').then(function () {
+      startWithService();
+    }).catch(function () {
+      if (attempts < 8) {
+        setTimeout(tryService, 900);
+      } else if (window.tizen && window.tizen.filesystem) {
+        startWithTizenFallback();
+      } else {
+        startDemo();
+      }
+    });
+  }
+  tryService();
+}
+window.onload = init;
+</script>
+</body>
+</html>
